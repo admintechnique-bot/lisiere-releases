@@ -1,0 +1,29 @@
+name: Scan de secrets (gitleaks)
+ 
+# Filet anti-fuite de secrets, identique à celui du dépôt lisiere.
+# À déposer dans .github/workflows/gitleaks.yml de CHAQUE dépôt à protéger
+# (lisiere-releases, WOW…). Un seul dépôt qui fuit peut compromettre des clés
+# partagées — cf. SECURITE_FEUILLE_DE_ROUTE, Partie B #19.
+ 
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+ 
+jobs:
+  gitleaks:
+    name: Scan de secrets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt (historique complet)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # scanne TOUT l'historique, pas seulement le dernier commit
+ 
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Pas de licence requise pour un usage individuel / dépôt public.
+ 
