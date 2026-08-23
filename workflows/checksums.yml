@@ -1,0 +1,57 @@
+name: Empreintes SHA-256 des releases
+ 
+# Publie un fichier SHA256SUMS.txt à côté des installeurs de chaque release.
+# But : permettre à un utilisateur de vérifier qu'il a téléchargé un binaire
+# AUTHENTIQUE (parade au binaire falsifié — miroir compromis, interception —
+# tant que la signature de code officielle n'est pas en place).
+#
+# À déposer dans le dépôt lisiere-releases : .github/workflows/checksums.yml
+# Se déclenche à chaque publication de release (et manuellement au besoin).
+ 
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de la release à traiter (ex. v0.3.0-beta)"
+        required: true
+ 
+permissions:
+  contents: write        # requis pour ré-attacher SHA256SUMS.txt à la release
+ 
+jobs:
+  checksums:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Déterminer le tag
+        id: tag
+        run: echo "tag=${{ github.event.release.tag_name || github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+ 
+      - name: Télécharger les assets de la release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir assets && cd assets
+          gh release download "${{ steps.tag.outputs.tag }}" \
+            --repo "$GITHUB_REPOSITORY" --pattern '*' --skip-existing || true
+          rm -f SHA256SUMS.txt   # ne pas hacher un ancien fichier de sommes
+ 
+      - name: Calculer les empreintes SHA-256
+        run: |
+          cd assets
+          if [ -z "$(ls -A 2>/dev/null)" ]; then
+            echo "Aucun asset à traiter."; exit 0
+          fi
+          sha256sum * > SHA256SUMS.txt
+          echo "----- SHA256SUMS.txt -----"
+          cat SHA256SUMS.txt
+ 
+      - name: Attacher SHA256SUMS.txt à la release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd assets
+          [ -f SHA256SUMS.txt ] && gh release upload "${{ steps.tag.outputs.tag }}" \
+            SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+ 
